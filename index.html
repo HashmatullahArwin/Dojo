@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Dojo Points — LocalStorage App</title>
+<style>
+:root{
+--bg:#0f1724; --card:#0b1220; --muted:#9aa4b2; --accent:#6ee7b7; --danger:#ff6b6b;
+--glass: rgba(255,255,255,0.03);
+font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+}
+*{box-sizing:border-box}
+body{
+margin:0; min-height:100vh; background:linear-gradient(180deg,#071129 0%, #081428 60%); color:#e6eef6;
+padding:28px;
+}
+.container{
+max-width:1100px; margin:0 auto;
+}
+header{display:flex;gap:16px;align-items:center; margin-bottom:18px}
+h1{margin:0;font-size:20px;letter-spacing:0.3px}
+p.lead{margin:0;color:var(--muted);font-size:13px}
+
+.grid{display:grid;grid-template-columns:360px 1fr; gap:18px}
+.card{
+background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+border:1px solid rgba(255,255,255,0.03); padding:14px; border-radius:10px;
+box-shadow:0 4px 16px rgba(2,6,23,0.6);
+}
+
+/* Sidebar form */
+form.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type="text"], input[type="number"], select{
+width:100%; padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);
+background:transparent;color:inherit;font-size:14px;
+}
+.btn{
+display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 10px;border-radius:8px;
+border:0;background:var(--glass);color:var(--accent);cursor:pointer;font-weight:600;
+}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,0.03)}
+.controls{display:flex;gap:8px;margin-top:10px}
+
+/* Member list */
+.members{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:60vh;overflow:auto;padding-right:6px}
+.member{
+display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border-radius:8px;
+background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(0,0,0,0.02));
+border:1px solid rgba(255,255,255,0.02);
+}
+.member .left{display:flex;gap:10px;align-items:center}
+.avatar{
+width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#09324a,#0f9d78);display:flex;
+align-items:center;justify-content:center;font-weight:700;color:#04151a;font-size:18px;
+}
+.mname{font-weight:700}
+.points{font-weight:800;font-size:18px;color:var(--accent)}
+.muted{color:var(--muted);font-size:13px}
+
+.actions{display:flex;gap:6px;align-items:center}
+.tiny{padding:6px 8px;border-radius:8px;font-weight:700;background:rgba(255,255,255,0.02);color:var(--muted);cursor:pointer}
+
+/* top toolbar */
+.toolbar{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.lefttools{display:flex;gap:8px;align-items:center}
+.search{min-width:200px}
+.small{font-size:13px;padding:6px 8px}
+
+/* history panel */
+.history{margin-top:12px;max-height:36vh;overflow:auto;}
+.evt{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.02);margin-bottom:8px;background:rgba(255,255,255,0.01)}
+.evt .time{font-size:12px;color:var(--muted);}
+
+/* footer */
+footer{margin-top:18px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+
+/* modal */
+.modal-backdrop{position:fixed;inset:0;background:rgba(1,6,16,0.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:60}
+.modal{width:420px;background:var(--card);padding:14px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+.row-between{display:flex;justify-content:space-between;align-items:center}
+label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+
+@media (max-width:880px){
+.grid{grid-template-columns:1fr; }
+.container{padding:12px}
+}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<div>
+<h1>Dojo Points</h1>
+<p class="lead">Simple points tracker for your dojo — saved in your browser (localStorage).</p>
+</div>
+</header>
+
+<main class="grid">
+<!-- Sidebar: add / settings -->
+<aside class="card">
+<h3 style="margin:0 0 8px 0">Members</h3>
+
+<form id="addForm" class="row" onsubmit="return false">
+<div style="flex:1;min-width:0">
+<label for="name">Name</label>
+<input id="name" required placeholder="Member name" type="text" />
+</div>
+<div style="width:100px">
+<label for="start">Start</label>
+<input id="start" type="number" value="0" step="1" />
+</div>
+<div style="width:46px;display:flex;align-items:end">
+<button id="addBtn" class="btn" title="Add member">Add</button>
+</div>
+</form>
+
+<div class="controls">
+<button id="clearAll" class="btn ghost small">Clear all</button>
+<button id="exportBtn" class="btn ghost small">Export JSON</button>
+<label class="btn ghost small" style="cursor:pointer">
+Import JSON
+<input id="importFile" type="file" accept="application/json" style="display:none" />
+</label>
+</div>
+
+<div style="margin-top:12px">
+<label for="sort">Sort</label>
+<select id="sort" class="small">
+<option value="points_desc">Points ↓</option>
+<option value="points_asc">Points ↑</option>
+<option value="name_az">Name A–Z</option>
+<option value="name_za">Name Z–A</option>
+<option value="recent">Recently changed</option>
+</select>
+</div>
+
+<div style="margin-top:12px">
+<label for="filter">Filter</label>
+<input id="filter" placeholder="Search name..." />
+</div>
+
+<div class="members" id="membersList" aria-live="polite" style="margin-top:12px"></div>
+</aside>
+
+<!-- Main: details & history -->
+<section class="card">
+<div class="toolbar">
+<div class="lefttools">
+<div><strong id="selectedCount">0</strong> members</div>
+<div style="margin-left:12px" class="muted">Select a member to view details / history</div>
+</div>
+
+<div style="display:flex;gap:8px;align-items:center">
+<input id="globalAdjust" type="number" placeholder="+/− points" style="width:120px;padding:8px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.03)" />
+<button id="applyGlobal" class="btn">Apply</button>
+</div>
+</div>
+
+<div id="detailPanel">
+<h3 id="memberTitle">No member selected</h3>
+<div id="memberControls" style="display:none">
+<div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+<button class="tiny" data-adjust="1">+1</button>
+<button class="tiny" data-adjust="5">+5</button>
+<button class="tiny" data-adjust="-1">−1</button>
+<button class="tiny" data-adjust="-5">−5</button>
+<button id="transferBtn" class="tiny">Transfer</button>
+<button id="resetPts" class="tiny" title="Set points to zero">Reset</button>
+</div>
+
+<div style="margin-top:12px">
+<strong>Points:</strong> <span id="memberPoints" class="points">0</span>
+<div class="muted" id="memberSince"></div>
+</div>
+
+<div class="history" id="memberHistory"></div>
+</div>
+
+<div style="margin-top:8px" id="globalHistorySection">
+<h4 style="margin:6px 0">Global Activity</h4>
+<div id="globalHistory" class="history"></div>
+</div>
+</div>
+</section>
+</main>
+
+<footer>
+<div class="muted">Saved locally in your browser — no server involved.</div>
+<div class="muted">Tip: use Export to backup or transfer across devices.</div>
+</footer>
+</div>
+
+<!-- Transfer modal -->
+<div id="modal" class="modal-backdrop" role="dialog" aria-modal="true">
+<div class="modal" role="document">
+<div class="row-between"><strong>Transfer points</strong><button id="closeModal" class="btn ghost small">Close</button></div>
+<div style="margin-top:8px">
+<label>From</label>
+<select id="fromSelect"></select>
+</div>
+<div style="margin-top:8px">
+<label>To</label>
+<select id="toSelect"></select>
+</div>
+<div style="margin-top:8px">
+<label>Amount</label>
+<input id="transferAmount" type="number" min="1" value="1" />
+</div>
+<div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+<button id="doTransfer" class="btn">Transfer</button>
+<button id="cancelTransfer" class="btn ghost">Cancel</button>
+</div>
+</div>
+</div>
+
+<script>
+/*
+Dojo Points App
+- Stores data in localStorage key: dojoPoints_v1
+- Data model: { members: [{id,name,points,createdAt,updatedAt,history:[] }], history: [] }
+*/
+
+(function(){
+// --- constants & helpers ---
+const STORAGE_KEY = 'dojoPoints_v1';
+const el = (id)=>document.getElementById(id);
+const nowISO = ()=>new Date().toISOString();
+const fmtTime = iso => {
+try {
+const d = new Date(iso);
+return d.toLocaleString();
+} catch(e){ return iso; }
+};
+const uid = ()=> 'm_' + Math.random().toString(36).slice(2,9);
+
+// --- initial load or default store ---
+let store = loadStore();
+
+function loadStore(){
+try {
+const raw = localStorage.getItem(STORAGE_KEY);
+if(!raw) return {members:[], history:[]};
+return JSON.parse(raw);
+} catch(e){
+console.error('Failed to load store', e);
+return {members:[], history:[]};
+}
+}
+
+function saveStore(){
+store.updatedAt = nowISO();
+localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+render(); // keep UI in sync
+}
+
+// --- core actions ---
+function addMember(name, points=0){
+name = (''+name).trim();
+if(!name) return;
+const id = uid();
+const createdAt = nowISO();
+const m = {id, name, points: Number(points)||0, createdAt, updatedAt: createdAt, history:[]};
+store.members.push(m);
+const evt = makeEvent('create', `${name} added with ${m.points} pts`, id, m.points);
+store.history.unshift(evt);
+m.history.unshift(evt);
+saveStore();
+selectMember(id);
+}
+
+function updateMemberName(id, newName){
+const m = findMember(id); if(!m) return;
+m.name = newName;
+m.updatedAt = nowISO();
+m.history.unshift(makeEvent('edit','name changed',id));
+store.history.unshift(makeEvent('edit', `Member ${m.name} renamed`, id));
+saveStore();
+}
+
+function adjustPoints(id, delta, reason='adjust'){
+const m = findMember(id); if(!m) return;
+// careful arithmetic: convert to integers
+const before = Number(m.points);
+const after = Number(before + Number(delta));
+m.points = after;
+m.updatedAt = nowISO();
+const evt = makeEvent('points', `${delta>0?'+':''}${delta} → ${m.points}`, id, delta, reason);
+m.history.unshift(evt);
+store.history.unshift(evt);
+saveStore();
+}
+
+function deleteMember(id){
+const m = findMember(id); if(!m) return;
+store.members = store.members.filter(x=>x.id !== id);
+store.history.unshift(makeEvent('delete', `${m.name} removed`, id));
+saveStore();
+clearSelection();
+}
+
+function transferPoints(fromId, toId, amount){
+amount = Number(amount);
+if(amount <= 0) return false;
+const a = findMember(fromId), b = findMember(toId);
+if(!a || !b || a.id === b.id) return false;
+if(a.points < amount) return false;
+a.points = Number(a.points - amount);
+b.points = Number(b.points + amount);
+const tstamp = nowISO();
+const evt = {type:'transfer', message:`${amount} pts from ${a.name} → ${b.name}`, from: a.id, to: b.id, amt: amount, time: tstamp};
+a.updatedAt = b.updatedAt = tstamp;
+a.history.unshift(evt);
+b.history.unshift(evt);
+store.history.unshift(evt);
+saveStore();
+return true;
+}
+
+function resetPoints(id){
+const m = findMember(id); if(!m) return;
+const prev = m.points;
+m.points = 0; m.updatedAt = nowISO();
+const evt = makeEvent('reset', `Reset from ${prev} to 0`, id);
+m.history.unshift(evt);
+store.history.unshift(evt);
+saveStore();
+}
+
+function makeEvent(type, message, memberId=null, delta=null, reason=null){
+return {type, message, memberId, delta, reason, time: nowISO()};
+}
+
+function findMember(id){ return store.members.find(m=>m.id===id); }
+
+// --- UI state ---
+let selectedMemberId = null;
+
+// --- rendering ---
+const membersList = el('membersList');
+const selectedCount = el('selectedCount');
+const memberTitle = el('memberTitle');
+const memberPoints = el('memberPoints');
+const memberHistory = el('memberHistory');
+const memberSince = el('memberSince');
+const memberControls = el('memberControls');
+const globalHistoryEl = el('globalHistory');
+
+function render(){
+// header counts
+selectedCount.textContent = store.members.length;
+
+// filter & sort
+const filterText = (el('filter').value || '').toLowerCase().trim();
+const sortVal = el('sort').value;
+
+let list = store.members.slice();
+
+if(filterText){
+list = list.filter(m => m.name.toLowerCase().includes(filterText));
+}
+
+// sorting
+list.sort((a,b)=>{
+if(sortVal === 'points_desc') return b.points - a.points;
+if(sortVal === 'points_asc') return a.points - b.points;
+if(sortVal === 'name_az') return a.name.localeCompare(b.name);
+if(sortVal === 'name_za') return b.name.localeCompare(a.name);
+if(sortVal === 'recent') return new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
+return 0;
+});
+
+membersList.innerHTML = '';
+list.forEach(m => {
+const wrap = document.createElement('div'); wrap.className = 'member';
+const left = document.createElement('div'); left.className='left';
+const avatar = document.createElement('div'); avatar.className='avatar';
+avatar.textContent = m.name.split(' ').map(s=>s[0]||'').slice(0,2).join('').toUpperCase();
+const meta = document.createElement('div');
+meta.innerHTML = `<div class="mname">${escapeHtml(m.name)}</div><div class="muted">Updated: ${fmtTime(m.updatedAt||m.createdAt)}</div>`;
+left.appendChild(avatar); left.appendChild(meta);
+
+const right = document.createElement('div'); right.className='actions';
+const pts = document.createElement('div'); pts.className='points'; pts.textContent = m.points;
+const viewBtn = document.createElement('button'); viewBtn.className='tiny'; viewBtn.title='View'; viewBtn.textContent='View';
+viewBtn.onclick = ()=> selectMember(m.id);
+const editBtn = document.createElement('button'); editBtn.className='tiny'; editBtn.textContent='Edit';
+editBtn.onclick = ()=> {
+const newName = prompt('Edit name', m.name);
+if(newName && newName.trim() && newName.trim() !== m.name) updateMemberName(m.id, newName.trim());
+};
+const delBtn = document.createElement('button'); delBtn.className='tiny'; delBtn.style.color='var(--danger)'; delBtn.textContent='Delete';
+delBtn.onclick = ()=> {
+if(confirm(`Delete "${m.name}"? This action cannot be undone.`)) deleteMember(m.id);
+};
+
+right.appendChild(pts);
+right.appendChild(viewBtn);
+right.appendChild(editBtn);
+right.appendChild(delBtn);
+
+wrap.appendChild(left); wrap.appendChild(right);
+membersList.appendChild(wrap);
+});
+
+// selected member details
+if(selectedMemberId){
+const m = findMember(selectedMemberId);
+if(!m){ clearSelection(); return; }
+memberTitle.textContent = m.name;
+memberPoints.textContent = m.points;
+memberSince.textContent = `Joined: ${fmtTime(m.createdAt)} ${m.updatedAt? ' • Last update: '+fmtTime(m.updatedAt) : ''}`;
+memberControls.style.display = 'block';
+// history
+memberHistory.innerHTML = '';
+if(m.history && m.history.length){
+m.history.slice(0,200).forEach(e => {
+const d = document.createElement('div'); d.className='evt';
+d.innerHTML = `<div>${escapeHtml(e.message || JSON.stringify(e))}</div><div class="time">${fmtTime(e.time || e.date)}</div>`;
+memberHistory.appendChild(d);
+});
+} else {
+memberHistory.innerHTML = '<div class="muted">No activity yet for this member.</div>';
+}
+} else {
+memberTitle.textContent = 'No member selected';
+memberPoints.textContent = '0';
+memberSince.textContent = '';
+memberControls.style.display = 'none';
+}
+
+// global history (most recent first)
+globalHistoryEl.innerHTML = '';
+if(store.history && store.history.length){
+store.history.slice(0,200).forEach(e=>{
+const d = document.createElement('div'); d.className='evt';
+d.innerHTML = `<div>${escapeHtml(e.message || JSON.stringify(e))}</div><div class="time">${fmtTime(e.time)}</div>`;
+globalHistoryEl.appendChild(d);
+});
+} else globalHistoryEl.innerHTML = '<div class="muted">No activity yet.</div>';
+}
+
+function escapeHtml(s){
+if(!s && s!==0) return '';
+return (''+s).replace(/[&<>"']/g, (m)=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[m]);
+}
+
+// --- selection helpers ---
+function selectMember(id){
+selectedMemberId = id;
+render();
+}
+function clearSelection(){
+selectedMemberId = null;
+render();
+}
+
+// --- wire DOM actions ---
+// add form
+el('addBtn').addEventListener('click', ()=>{
+const name = el('name').value.trim();
+const start = Number(el('start').value) || 0;
+if(!name) { alert('Please enter a name'); return; }
+addMember(name, start);
+el('name').value = '';
+el('start').value = 0;
+});
+
+// clear all
+el('clearAll').addEventListener('click', ()=>{
+if(!confirm('Clear all members and history? This cannot be undone.')) return;
+store = {members:[], history:[]};
+saveStore();
+clearSelection();
+});
+
+// sorting & filter events
+el('sort').addEventListener('change', render);
+el('filter').addEventListener('input', render);
+
+// quick adjusts (+1 +5 -1 -5)
+document.addEventListener('click', (ev)=>{
+const t = ev.target;
+if(t && t.matches('.tiny[data-adjust]')){
+const delta = Number(t.getAttribute('data-adjust'));
+if(selectedMemberId) adjustPoints(selectedMemberId, delta);
+else alert('Select a member first.');
+}
+});
+
+// reset
+el('resetPts').addEventListener('click', ()=>{
+if(!selectedMemberId) return alert('Select a member first.');
+if(confirm('Reset points to 0?')) resetPoints(selectedMemberId);
+});
+
+// global adjust
+el('applyGlobal').addEventListener('click', ()=>{
+const v = Number(el('globalAdjust').value);
+if(!v) return alert('Enter a non-zero number in the box first.');
+if(!confirm(`Apply ${v>0?'+':''}${v} points to ALL members?`)) return;
+store.members.forEach(m => {
+adjustPoints(m.id, v, 'global');
+});
+el('globalAdjust').value = '';
+saveStore();
+});
+
+// export JSON
+el('exportBtn').addEventListener('click', ()=>{
+const data = JSON.stringify(store, null, 2);
+const blob = new Blob([data], {type:'application/json'});
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url; a.download = 'dojo-points-backup.json';
+a.click(); URL.revokeObjectURL(url);
+});
+
+// import JSON
+el('importFile').addEventListener('change', (e)=>{
+const f = e.target.files && e.target.files[0];
+if(!f) return;
+const reader = new FileReader();
+reader.onload = function(){
+try {
+const parsed = JSON.parse(reader.result);
+if(!confirm('Import will replace your current data. Continue?')) return;
+store = parsed || {members:[], history:[]};
+saveStore();
+} catch(err){ alert('Invalid JSON file'); }
+};
+reader.readAsText(f);
+e.target.value = '';
+});
+
+// member view buttons
+el('membersList').addEventListener('click',(ev)=>{
+// handled by generated buttons already
+});
+
+// transfer modal
+const modal = el('modal');
+const fromSelect = el('fromSelect');
+const toSelect = el('toSelect');
+const transferAmount = el('transferAmount');
+
+function openTransfer(){
+if(!selectedMemberId) return alert('Select a member to transfer from (you can change ' +
+'the "From" dropdown).');
+// populate selects
+fromSelect.innerHTML = '';
+toSelect.innerHTML = '';
+store.members.forEach(m=>{
+const o1 = document.createElement('option'); o1.value=m.id; o1.textContent = `${m.name} (${m.points})`;
+const o2 = o1.cloneNode(true);
+fromSelect.appendChild(o1); toSelect.appendChild(o2);
+});
+fromSelect.value = selectedMemberId;
+modal.style.display = 'flex';
+}
+
+el('transferBtn').addEventListener('click', openTransfer);
+el('closeModal').addEventListener('click', ()=> modal.style.display='none');
+el('cancelTransfer').addEventListener('click', ()=> modal.style.display='none');
+
+el('doTransfer').addEventListener('click', ()=>{
+const from = fromSelect.value, to = toSelect.value, amt = Number(transferAmount.value);
+if(!from || !to) return alert('Choose both From and To.');
+if(from === to) return alert('Choose different members.');
+if(!Number.isFinite(amt) || amt <= 0) return alert('Enter a positive amount.');
+if(!findMember(from) || !findMember(to)) return alert('Member not found.');
+if(findMember(from).points < amt) return alert('From member has insufficient points.');
+const ok = transferPoints(from,to,amt);
+if(!ok) return alert('Transfer failed.');
+modal.style.display = 'none';
+transferAmount.value = 1;
+saveStore();
+});
+
+// select member when clicking a View button sets selectedMemberId; also clicking member in list would be UX improvement
+membersList.addEventListener('click', (ev)=>{
+const btn = ev.target;
+if(btn.classList.contains('member')) return;
+});
+
+// keyboard: Enter in add form
+el('name').addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ e.preventDefault(); el('addBtn').click(); } });
+
+// persistent store render
+render();
+
+// expose some things to window for debug
+window._dojo = {
+store,
+saveStore,
+addMember,
+adjustPoints,
+transferPoints,
+resetPoints,
+deleteMember,
+selectMember
+};
+
+})();
+</script>
+</body>
+</html>
